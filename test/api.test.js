@@ -28,7 +28,7 @@ test('serves the app with security headers and rejects unsupported methods', asy
   const css = await originalFetch(`${base}/styles.css`);
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type'), /text\/css/);
-  const head = await originalFetch(`${base}/app.js`, { method: 'HEAD' });
+  const head = await originalFetch(`${base}/client.js`, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
   assert.equal((await originalFetch(`${base}/missing-file.js`)).status, 404);
