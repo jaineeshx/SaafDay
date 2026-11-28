@@ -2,15 +2,23 @@
   "name": "saafday",
   "version": "1.0.0",
   "private": true,
+  "description": "Personal air-quality day planner: AQI forecast, household actions and trip emissions.",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
-    "dev": "node lib/server.js",
     "start": "node lib/server.js",
-    "test": "node --test",
-    "check": "find lib api public test -name '*.js' -print0 | xargs -0 -n1 node --check && node --test",
-    "sync": "cp lib/planner.js public/lib/planner.js"
+    "dev": "node --watch lib/server.js",
+    "build": "node scripts/build.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "pretest": "npm run build",
+    "test": "node --test \"test/**/*.test.js\"",
+    "test:coverage": "npm run build && node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=95 --test-coverage-exclude=\"test/**\" --test-coverage-exclude=\"public/shared/**\" \"test/**/*.test.js\"",
+    "check": "npm run typecheck && npm run test:coverage"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "typescript": "^5.9.3"
   }
 }

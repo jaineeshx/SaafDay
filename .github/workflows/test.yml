@@ -1,15 +1,22 @@
-name: Test
+name: CI
 on:
   push:
   pull_request:
 permissions:
   contents: read
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm run check
+      - name: Install dev tooling (TypeScript for type checking; no runtime dependencies)
+        run: npm install --no-audit --no-fund
+      - name: Type check (strict JSDoc via tsc --checkJs)
+        run: npm run typecheck
+      - name: Tests with coverage thresholds
+        run: npm run test:coverage
+      - name: Production build
+        run: npm run build

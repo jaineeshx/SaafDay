@@ -59,6 +59,18 @@ select:focus-visible {
   display: none !important;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .wrap {
   width: min(1160px, calc(100% - 64px));
   margin: auto;
@@ -95,7 +107,7 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-.brand span:not(.brand-icon):not(.brand-dot) {
+.brand span:not(.brand-icon):not(.brand-dot):not(.brand-glyph) {
   font-weight: 400;
 }
 
@@ -118,6 +130,7 @@ select:focus-visible {
 }
 
 .top-note {
+  margin: 0;
   color: var(--muted);
 }
 
@@ -580,9 +593,23 @@ select {
 .city-results {
   display: grid;
   gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field-error {
+  font-size: 13px;
+  color: #8a1c1c;
+  margin: 6px 0 0;
+}
+
+input[aria-invalid='true'] {
+  border-color: #8a1c1c;
 }
 
 .city-option {
+  width: 100%;
   text-align: left;
   background: #f4f7ef;
   border: 1px solid #c3d5c0;
@@ -632,17 +659,19 @@ select {
 }
 
 .steps {
-  margin-top: 25px;
+  margin: 25px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.steps > div {
+.steps > li {
   display: flex;
   gap: 16px;
   border-top: 1px solid #adc69e;
   padding: 14px 0;
 }
 
-.steps > div > span {
+.steps > li > span {
   font-size: 11px;
   color: var(--muted-sage);
   font-weight: 700;
@@ -729,7 +758,7 @@ select {
 }
 
 .aqi-line small,
-.air-meta span {
+.air-meta dt {
   display: block;
   color: var(--muted);
   font-size: 10px;
@@ -771,17 +800,21 @@ select {
 .air-meta {
   display: flex;
   gap: 55px;
+  margin: 0;
   border-top: 1px solid var(--line);
   padding-top: 15px;
 }
 
-.air-meta strong {
+.air-meta dd {
+  margin: 0;
   font-size: 13px;
+  font-weight: 700;
 }
 
-.source-note {
-  font-size: 11px !important;
-  color: var(--muted) !important;
+.air-card > .source-note,
+.forecast-card > .source-note {
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .source-note a {
@@ -797,6 +830,8 @@ select {
   grid-template-columns: repeat(6, 1fr);
   gap: 5px;
   margin: 35px 0 20px;
+  padding: 0;
+  list-style: none;
 }
 
 .forecast-item {
@@ -837,7 +872,9 @@ select {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 15px;
-  margin-top: 18px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .action-card {
@@ -895,6 +932,7 @@ select {
 }
 
 .action-controls button {
+  min-height: 36px;
   border: 1px solid #b7cbb9;
   background: var(--white);
   color: #1e4637;
@@ -906,6 +944,11 @@ select {
 
 .action-controls button[aria-pressed='true'] {
   background: #e5f1d8;
+  border-color: #204d3b;
+}
+
+.action-controls button[aria-pressed='true']::after {
+  content: ' ✓' / '';
 }
 
 .action-skipped {

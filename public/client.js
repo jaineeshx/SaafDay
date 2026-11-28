@@ -1,211 +1,266 @@
-import { makePlan, validateProfile } from './lib/planner.js';
-import { fetchActionOrder, fetchAir, searchCities } from './js/api.js';
+/** @import { Action, ActionId, AirReading, City, Profile, TravelMode } from './shared/types.js' */
+/** @import { Choice } from './js/choices.js' */
+import { makePlan } from './shared/actions.js';
+import { MODES, validateProfile } from './shared/profile.js';
 import { renderActions } from './js/actionCards.js';
+import { fetchActionOrder, fetchAir, searchCities } from './js/api.js';
 import { cityLabel, validCity } from './js/city.js';
-import { $, node } from './js/dom.js';
-import { freshnessMessage, isCompleteAir, renderAir, renderForecast, renderImpact } from './js/results.js';
+import { el, ui } from './js/elements.js';
+import { createLatestRequest, isAbortError } from './js/latestRequest.js';
+import { MESSAGES } from './js/messages.js';
+import { defaultAlternative, freshnessMessage, isCompleteAir, orderActions } from './js/plan.js';
+import { renderAir, renderForecast, renderImpact } from './js/results.js';
 import { clearSaved, loadSaved, saveProfile } from './js/storage.js';
 
-const MISSING_ORDER_RANK = 99;
-let selectedCity = null;
-let currentPlan = null;
-let searchVersion = 0;
-let planVersion = 0;
-let searchController = null;
-let planController = null;
+/**
+ * @typedef {object} Plan
+ * @property {Profile} profile
+ * @property {AirReading} air
+ * @property {Action[]} actions Rule order.
+ * @property {Action[]} displayed Current display order.
+ * @property {Map<ActionId, Choice>} choices
+ */
 
-const text = (id, value) => { $(id).textContent = value; };
+/** @type {{ city: City | null, plan: Plan | null }} */
+const state = { city: null, plan: null };
+const citySearch = createLatestRequest();
+const planRequest = createLatestRequest();
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+/** @param {string} value */
+const isMode = (value) => /** @type {readonly string[]} */ (MODES).includes(value);
+
+/** @returns {Profile | null} */
 function profileFromForm() {
   return validateProfile({
-    mode: $('mode').value, distance: Number($('distance').value), time: $('time').value,
-    children: $('children').checked, purifier: $('purifier').checked, flexible: $('flexible').checked
+    mode: ui.mode.value,
+    distance: ui.distance.value.trim() === '' ? NaN : Number(ui.distance.value),
+    time: ui.time.value,
+    children: ui.children.checked,
+    purifier: ui.purifier.checked,
+    flexible: ui.flexible.checked
   });
 }
 
+/** @param {boolean} invalid */
+function setDistanceInvalid(invalid) {
+  ui.distance.setAttribute('aria-invalid', String(invalid));
+  ui.distanceError.hidden = !invalid;
+}
+
+/** @param {City | null} city */
 function chooseCity(city) {
-  selectedCity = city;
-  text('selected-city', city ? `Selected: ${cityLabel(city)}` : '');
+  state.city = city;
+  ui.selectedCity.textContent = city ? `Selected: ${cityLabel(city)}` : '';
 }
 
-function clearCitySearch() {
-  $('city-results').replaceChildren();
-  text('city-status', '');
+function clearCityResults() {
+  ui.cityResults.replaceChildren();
+  ui.cityStatus.textContent = '';
 }
 
-function restore() {
+/** @param {boolean} visible */
+function showResults(visible) {
+  ui.results.hidden = !visible;
+  if (!visible) state.plan = null;
+}
+
+function restoreSaved() {
   try {
     const saved = loadSaved();
     if (!saved) return;
     chooseCity(saved.city);
-    $('city').value = saved.city.name;
-    for (const key of ['mode', 'distance', 'time']) $(key).value = saved.profile[key];
-    for (const key of ['children', 'purifier', 'flexible']) $(key).checked = saved.profile[key];
+    ui.city.value = saved.city.name;
+    ui.mode.value = saved.profile.mode;
+    ui.distance.value = String(saved.profile.distance);
+    ui.time.value = saved.profile.time;
+    ui.children.checked = saved.profile.children;
+    ui.purifier.checked = saved.profile.purifier;
+    ui.flexible.checked = saved.profile.flexible;
   } catch {
-    text('city-status', 'Saved preferences could not be read. You can enter them again.');
+    ui.cityStatus.textContent = MESSAGES.restoreFailed;
   }
 }
 
+/** Any edit makes the current plan stale: cancel pending work and hide old results. */
 function invalidatePlan() {
-  planVersion++;
-  if (currentPlan || $('build-plan').disabled) {
-    currentPlan = null;
-    $('results').hidden = true;
-    $('build-plan').disabled = false;
-    text('plan-status', 'Your details changed. Build a new plan to see updated recommendations.');
+  const pending = ui.buildPlan.disabled;
+  planRequest.cancel();
+  setDistanceInvalid(false);
+  if (state.plan || pending) {
+    showResults(false);
+    ui.buildPlan.disabled = false;
+    ui.form.removeAttribute('aria-busy');
+    ui.planStatus.textContent = MESSAGES.detailsChanged;
   }
 }
 
+/** @param {City[]} cities */
 function showCityOptions(cities) {
-  text('city-status', cities.length ? 'Select your city below.' : 'No cities found. Try another spelling.');
-  $('city-results').replaceChildren(...cities.map((city) => {
-    const button = node('button', cityLabel(city), 'city-option');
-    button.type = 'button';
-    button.addEventListener('click', () => {
-      chooseCity(city);
-      $('city').value = city.name;
-      clearCitySearch();
-      $('mode').focus();
-    });
-    return button;
-  }));
+  ui.cityStatus.textContent = cities.length ? MESSAGES.selectCity : MESSAGES.noCities;
+  ui.cityResults.replaceChildren(
+    ...cities.map((city) => {
+      const button = el('button', cityLabel(city), 'city-option');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        chooseCity(city);
+        ui.city.value = city.name;
+        clearCityResults();
+        ui.mode.focus();
+      });
+      const item = el('li');
+      item.append(button);
+      return item;
+    })
+  );
 }
 
 async function runCitySearch() {
   invalidatePlan();
-  const version = ++searchVersion;
-  searchController?.abort();
-  searchController = new AbortController();
-  const query = $('city').value.trim();
-  $('city-results').replaceChildren();
+  const query = ui.city.value.trim();
+  clearCityResults();
   chooseCity(null);
   if (query.length < 2) {
-    text('city-status', 'Enter at least two characters to search.');
+    citySearch.cancel();
+    ui.cityStatus.textContent = MESSAGES.searchTooShort;
     return;
   }
-  text('city-status', 'Searching for cities…');
+  const request = citySearch.start();
+  ui.cityStatus.textContent = MESSAGES.searching;
   try {
-    const locations = await searchCities(query, searchController.signal);
-    if (version === searchVersion) showCityOptions(locations.filter(validCity));
+    const candidates = await searchCities(query, request.signal);
+    if (request.isCurrent()) showCityOptions(candidates.filter(validCity));
   } catch (error) {
-    if (error.name !== 'AbortError' && version === searchVersion) text('city-status', error.message);
+    if (!isAbortError(error) && request.isCurrent()) ui.cityStatus.textContent = /** @type {Error} */ (error).message;
   }
 }
 
+/**
+ * @param {Profile} profile
+ * @param {City} city
+ * @param {AirReading} air
+ */
 function renderPlan(profile, city, air) {
-  if (!isCompleteAir(air)) throw new Error('The air-quality service returned incomplete data.');
   const actions = makePlan(profile, air);
-  currentPlan = { profile, air, actions, displayed: actions, choices: new Map() };
-  text('choice-status', 'Choose, swap, or skip ideas. These choices last for this plan.');
+  state.plan = { profile, air, actions, displayed: actions, choices: new Map() };
   renderAir(city, air);
   renderForecast(air);
-  renderActions(currentPlan);
-  text('ai-status', 'Your plan is based on transparent rules. Gemini can optionally prioritize the standard actions.');
-  $('alternative').value = profile.mode === 'transit' || profile.mode === 'walk' ? 'car' : 'transit';
-  renderImpact(profile, $('alternative').value);
-  $('results').hidden = false;
+  renderActions(state.plan);
+  ui.choiceStatus.textContent = MESSAGES.choicesIntro;
+  ui.aiStatus.textContent = MESSAGES.aiIntro;
+  ui.alternative.value = defaultAlternative(profile.mode);
+  renderImpact(profile, defaultAlternative(profile.mode));
+  showResults(true);
 }
 
+function revealResults() {
+  ui.resultsTitle.focus({ preventScroll: true });
+  ui.results.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+/** @param {SubmitEvent} event */
 async function buildPlan(event) {
   event.preventDefault();
+  const city = state.city;
+  if (!validCity(city)) {
+    ui.planStatus.textContent = MESSAGES.cityRequired;
+    ui.city.focus();
+    return;
+  }
   const profile = profileFromForm();
-  if (!validCity(selectedCity)) {
-    text('plan-status', 'Please search for and select a city first.');
-    $('city').focus();
-    return;
-  }
   if (!profile) {
-    text('plan-status', 'Please enter a trip distance between 0 and 200 km.');
+    setDistanceInvalid(true);
+    ui.planStatus.textContent = MESSAGES.distanceInvalid;
+    ui.distance.focus();
     return;
   }
-  const city = { ...selectedCity };
-  const version = ++planVersion;
-  planController?.abort();
-  planController = new AbortController();
-  $('build-plan').disabled = true;
-  text('plan-status', 'Checking the latest air forecast…');
+  const request = planRequest.start();
+  ui.buildPlan.disabled = true;
+  ui.form.setAttribute('aria-busy', 'true');
+  ui.planStatus.textContent = MESSAGES.checkingAir;
   try {
-    const air = await fetchAir(city, planController.signal);
-    if (version !== planVersion) return;
+    const air = await fetchAir(city, request.signal);
+    if (!request.isCurrent()) return;
+    if (!isCompleteAir(air)) throw new Error(MESSAGES.incompleteAir);
     renderPlan(profile, city, air);
-    const message = freshnessMessage(air);
-    text('plan-status', message);
-    text('data-age', message);
+    const freshness = freshnessMessage(air);
+    ui.planStatus.textContent = freshness;
+    ui.dataAge.textContent = freshness;
     try {
       saveProfile(profile, city);
     } catch {
-      text('plan-status', 'Your plan is ready, but your browser could not save your preferences.');
+      ui.planStatus.textContent = MESSAGES.saveFailed;
     }
-    $('results-title').focus({ preventScroll: true });
-    $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    revealResults();
   } catch (error) {
-    if (error.name !== 'AbortError' && version === planVersion) {
-      $('results').hidden = true;
-      currentPlan = null;
-      text('plan-status', error.message);
-    }
+    if (isAbortError(error) || !request.isCurrent()) return;
+    showResults(false);
+    ui.planStatus.textContent = /** @type {Error} */ (error).message;
   } finally {
-    if (version === planVersion) $('build-plan').disabled = false;
+    if (request.isCurrent()) {
+      ui.buildPlan.disabled = false;
+      ui.form.removeAttribute('aria-busy');
+    }
   }
 }
 
 async function prioritizeWithAi() {
-  if (!currentPlan) return;
-  const plan = currentPlan;
-  $('ai-rank').disabled = true;
-  text('ai-status', 'Asking Gemini to prioritize your plan…');
+  const plan = state.plan;
+  if (!plan) return;
+  ui.aiRank.disabled = true;
+  ui.aiStatus.textContent = MESSAGES.aiWorking;
   try {
     const order = await fetchActionOrder(plan.profile, plan.air.aqi);
-    if (currentPlan !== plan) return;
-    const rank = new Map(order.map((id, index) => [id, index]));
-    plan.displayed = [...plan.actions].sort((a, b) =>
-      (rank.get(a.id) ?? MISSING_ORDER_RANK) - (rank.get(b.id) ?? MISSING_ORDER_RANK));
+    if (state.plan !== plan) return;
+    plan.displayed = orderActions(plan.actions, order);
     renderActions(plan);
-    text('ai-status', 'Prioritized with Gemini. Recommendations are generated by SaafDay’s rules, not by the model.');
+    ui.aiStatus.textContent = MESSAGES.aiDone;
   } catch (error) {
-    if (currentPlan === plan) text('ai-status', error.message);
+    if (state.plan === plan) ui.aiStatus.textContent = /** @type {Error} */ (error).message;
   } finally {
-    $('ai-rank').disabled = false;
+    ui.aiRank.disabled = false;
   }
 }
 
 function resetProfile() {
-  planVersion++;
-  searchVersion++;
-  $('profile-form').reset();
+  planRequest.cancel();
+  citySearch.cancel();
+  ui.form.reset();
+  ui.form.removeAttribute('aria-busy');
+  setDistanceInvalid(false);
   chooseCity(null);
-  currentPlan = null;
-  $('build-plan').disabled = false;
-  clearCitySearch();
-  text('plan-status', 'Your details have been reset.');
-  $('results').hidden = true;
+  showResults(false);
+  ui.buildPlan.disabled = false;
+  clearCityResults();
+  ui.planStatus.textContent = MESSAGES.reset;
   try {
     clearSaved();
   } catch {
-    text('plan-status', 'Could not remove saved details from this browser.');
+    ui.planStatus.textContent = MESSAGES.resetStorageFailed;
   }
-  $('city').focus();
+  ui.city.focus();
 }
 
-$('profile-form').addEventListener('input', invalidatePlan);
-$('profile-form').addEventListener('change', invalidatePlan);
-$('profile-form').addEventListener('submit', buildPlan);
-$('city').addEventListener('input', () => {
+ui.form.addEventListener('input', invalidatePlan);
+ui.form.addEventListener('change', invalidatePlan);
+ui.form.addEventListener('submit', buildPlan);
+ui.city.addEventListener('input', () => {
+  citySearch.cancel();
   chooseCity(null);
-  searchVersion++;
-  clearCitySearch();
+  clearCityResults();
 });
-$('city').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && !selectedCity) {
+ui.city.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !state.city) {
     event.preventDefault();
-    $('search-city').click();
+    void runCitySearch();
   }
 });
-$('search-city').addEventListener('click', runCitySearch);
-$('ai-rank').addEventListener('click', prioritizeWithAi);
-$('alternative').addEventListener('change', () => {
-  if (currentPlan) renderImpact(currentPlan.profile, $('alternative').value);
+ui.searchCity.addEventListener('click', runCitySearch);
+ui.aiRank.addEventListener('click', prioritizeWithAi);
+ui.alternative.addEventListener('change', () => {
+  const value = ui.alternative.value;
+  if (state.plan && isMode(value)) renderImpact(state.plan.profile, /** @type {TravelMode} */ (value));
 });
-$('reset-profile').addEventListener('click', resetProfile);
+ui.resetProfile.addEventListener('click', resetProfile);
 
-restore();
+restoreSaved();
