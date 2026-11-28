@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bestForecast, category, formatHour, makePlan, tripImpact, validateProfile } from '../lib/planner.js';
+import { bestForecast, category, formatHour, makePlan, tripImpact, upcomingHours, validateProfile } from '../lib/planner.js';
 
 const profile = { mode: 'car', distance: 5, time: 'morning', children: true, purifier: false, flexible: true };
 const now = Date.UTC(2026, 0, 1, 0);
@@ -73,4 +73,18 @@ test('tailors severe smog guidance for AQI above 200 and handles Good AQI and in
   assert.equal(goodActions[0].title, 'Check before heading out');
 
   assert.match(formatHour(now / 1000, 'Invalid/Timezone'), /UTC/);
+});
+
+test('upcomingHours keeps the window inclusive and drops invalid entries', () => {
+  const t = now / 1000;
+  const hours = [{ time: t, aqi: 1 }, { time: t + 12 * 3600, aqi: 2 }, { time: t + 12 * 3600 + 1, aqi: 3 },
+    { time: NaN, aqi: 4 }, { time: t + 60, aqi: -1 }];
+  assert.deepEqual(upcomingHours(hours, now).map((h) => h.aqi), [1, 2]);
+});
+
+test('makePlan does not share mutable alternates between calls', () => {
+  const air = { aqi: 50, timezone: 'UTC', hours: [] };
+  const first = makePlan(profile, air, now);
+  first[0].alternate.title = 'changed';
+  assert.equal(makePlan(profile, air, now)[0].alternate.title, 'Plan an indoor alternative');
 });

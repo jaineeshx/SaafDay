@@ -1,5 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { request as httpRequest } from 'node:http';
 import { createApp } from '../lib/server.js';
 
 let server, base;
@@ -123,5 +124,23 @@ test('enforces per-IP rate limiting on API routes', async () => {
     assert.ok(Number(second.headers.get('retry-after')) >= 1);
   } finally {
     await new Promise((resolve) => limitedApp.close(resolve));
+  }
+});
+
+test('blocks path traversal and does not treat object prototype keys as API routes', async () => {
+  const rawGet = (path) => new Promise((resolve, reject) => {
+    const { port } = server.address();
+    httpRequest({ host: '127.0.0.1', port, path }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
+  });
+  assert.equal(await rawGet('/..%2fpackage.json'), 403);
+  assert.equal(await rawGet('/constructor'), 404);
+  assert.equal(await rawGet('/js'), 404);
+});
+
+test('serves the browser modules the client imports', async () => {
+  for (const path of ['/client.js', '/js/api.js', '/js/actionCards.js', '/js/results.js', '/lib/planner.js']) {
+    const response = await originalFetch(base + path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('content-type'), /text\/javascript/);
   }
 });

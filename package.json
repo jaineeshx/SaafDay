@@ -3,11 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node lib/server.js",
     "start": "node lib/server.js",
     "test": "node --test",
-    "check": "node --check lib/server.js && node --check lib/http.js && node --check lib/rateLimit.js && node --check lib/planner.js && node --check api/air.js && node --check api/locations.js && node --check api/explain.js && node --check public/client.js && node --check public/lib/planner.js && node --test"
+    "check": "find lib api public test -name '*.js' -print0 | xargs -0 -n1 node --check && node --test",
+    "sync": "cp lib/planner.js public/lib/planner.js"
   }
 }

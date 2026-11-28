@@ -20,90 +20,114 @@ export function category(aqi) {
   return { label: 'Hazardous', tone: 'hazardous', advice: 'Follow local emergency and health guidance.' };
 }
 
-export function bestForecast(hours, now = Date.now()) {
-  const future = hours.filter((hour) =>
+const FORECAST_WINDOW_MS = 12 * 60 * 60 * 1000;
+const SEVERE_AQI = 200;
+const HIGH_AQI = 100;
+const MASK_ADVICE = 'If an essential trip is unavoidable, consider a well-fitting particulate mask (such as N95/FFP2).';
+
+/** Valid forecast hours from `now` up to 12 hours ahead. */
+export function upcomingHours(hours, now = Date.now()) {
+  return hours.filter((hour) =>
     Number.isFinite(hour.time) && hour.time * 1000 >= now &&
-    hour.time * 1000 <= now + 12 * 60 * 60 * 1000 &&
+    hour.time * 1000 <= now + FORECAST_WINDOW_MS &&
     Number.isFinite(hour.aqi) && hour.aqi >= 0);
-  return future.reduce((best, hour) => !best || hour.aqi < best.aqi ? hour : best, null);
 }
 
-export function makePlan(profile, air, now = Date.now()) {
-  if (!validateProfile(profile) || !category(air?.aqi)) throw new Error('Invalid plan inputs');
-  const best = bestForecast(air.hours || [], now);
-  const actions = [];
-  if (air.aqi > 200) {
-    actions.push({
-      id: 'outside', category: 'OUTDOOR TIME', title: 'Move routines indoors',
+export function bestForecast(hours, now = Date.now()) {
+  return upcomingHours(hours, now).reduce((best, hour) => !best || hour.aqi < best.aqi ? hour : best, null);
+}
+
+function outdoorAction(profile, aqi) {
+  const base = { id: 'outside', category: 'OUTDOOR TIME' };
+  if (aqi > SEVERE_AQI) {
+    return {
+      ...base, title: 'Move routines indoors',
       description: profile.children
-        ? `Severe pollution: keep children's ${profile.time} play indoors and avoid strenuous outdoor activity. If an essential trip is unavoidable, consider a well-fitting particulate mask (such as N95/FFP2).`
-        : `Severe pollution: move ${profile.time} exercise and non-essential errands indoors. If an essential trip is unavoidable, consider a well-fitting particulate mask (such as N95/FFP2).`,
+        ? `Severe pollution: keep children's ${profile.time} play indoors and avoid strenuous outdoor activity. ${MASK_ADVICE}`
+        : `Severe pollution: move ${profile.time} exercise and non-essential errands indoors. ${MASK_ADVICE}`,
       why: 'During severe smog, reducing time and exertion outdoors lowers exposure; follow local emergency guidance.',
       tag: 'Severe smog'
-    });
-  } else if (air.aqi > 100) {
-    actions.push({
-      id: 'outside', category: 'OUTDOOR TIME', title: 'Make outdoor time gentler',
+    };
+  }
+  if (aqi > HIGH_AQI) {
+    return {
+      ...base, title: 'Make outdoor time gentler',
       description: profile.children
         ? `Consider shorter outdoor play and lower-intensity activities during your usual ${profile.time} outings when pollution is high.`
         : `Consider shortening strenuous outdoor activities during your usual ${profile.time} outings when pollution is high.`,
       why: 'Less time breathing hard outdoors can reduce exposure; the effect cannot be quantified from AQI alone.',
       tag: 'Exposure awareness'
-    });
-  } else {
-    actions.push({
-      id: 'outside', category: 'OUTDOOR TIME', title: 'Check before heading out',
-      description: 'Conditions can change. Check the latest local guidance before a long outdoor activity.',
-      why: 'A regional forecast is useful for planning but may miss pollution on your street.',
-      tag: 'Exposure awareness'
-    });
+    };
   }
-  if (profile.flexible && best && best.aqi < air.aqi - 10) {
-    actions[0].description += ` The lowest forecast in the next 12 hours is around ${formatHour(best.time, air.timezone)} (US AQI ${Math.round(best.aqi)}); consider shifting errands if practical.`;
-    actions[0].why += ' A lower forecast does not guarantee safe air.';
-  }
-  const severeHomeHack = air.aqi > 200
+  return {
+    ...base, title: 'Check before heading out',
+    description: 'Conditions can change. Check the latest local guidance before a long outdoor activity.',
+    why: 'A regional forecast is useful for planning but may miss pollution on your street.',
+    tag: 'Exposure awareness'
+  };
+}
+
+function homeAction(profile, aqi) {
+  const severeTips = aqi > SEVERE_AQI
     ? ' Seal noticeable window or door drafts, damp-mop instead of dry-sweeping so dust stays settled, and keep one closed room as your cleanest indoor space.'
     : '';
-  actions.push({
-    id: 'home', category: 'INDOOR AIR', title: profile.purifier ? 'Make your purifier count' : 'Keep indoor sources low',
-    description: (profile.purifier
-      ? 'Run your purifier in the room you use most, with doors and windows closed when outdoor pollution is high. Follow the filter instructions.'
-      : 'Avoid incense and indoor smoking. Use kitchen exhaust while cooking, and avoid opening windows during the worst outdoor pollution.') + severeHomeHack,
+  const advice = profile.purifier
+    ? 'Run your purifier in the room you use most, with doors and windows closed when outdoor pollution is high. Follow the filter instructions.'
+    : 'Avoid incense and indoor smoking. Use kitchen exhaust while cooking, and avoid opening windows during the worst outdoor pollution.';
+  return {
+    id: 'home', category: 'INDOOR AIR',
+    title: profile.purifier ? 'Make your purifier count' : 'Keep indoor sources low',
+    description: advice + severeTips,
     why: 'Indoor sources add particles; ventilation still matters, especially when cooking. Never block combustion-appliance ventilation.',
     tag: 'At home'
-  });
+  };
+}
+
+function travelAction(profile) {
+  const base = { id: 'travel', category: 'GETTING AROUND', tag: 'Lower emissions' };
   if (profile.mode === 'car' || profile.mode === 'motorcycle') {
-    actions.push({
-      id: 'travel', category: 'GETTING AROUND', title: 'Rethink one trip',
+    return {
+      ...base, title: 'Rethink one trip',
       description: 'If feasible, combine errands or try public transport for a trip. Check local air conditions before choosing to walk or cycle.',
-      why: 'Fewer vehicle trips can reduce tailpipe emissions. Exposure depends on the route and conditions.',
-      tag: 'Lower emissions'
-    });
-  } else {
-    actions.push({
-      id: 'travel', category: 'GETTING AROUND', title: 'Keep your route flexible',
-      description: 'Your routine already avoids a private motor vehicle. Consider quieter routes and check air conditions before walking or cycling.',
-      why: 'Traffic and proximity to pollution sources can affect exposure; individual exposure is not measured here.',
-      tag: 'Lower emissions'
-    });
+      why: 'Fewer vehicle trips can reduce tailpipe emissions. Exposure depends on the route and conditions.'
+    };
   }
-  actions[0].alternate = {
+  return {
+    ...base, title: 'Keep your route flexible',
+    description: 'Your routine already avoids a private motor vehicle. Consider quieter routes and check air conditions before walking or cycling.',
+    why: 'Traffic and proximity to pollution sources can affect exposure; individual exposure is not measured here.'
+  };
+}
+
+const ALTERNATES = {
+  outside: {
     title: 'Plan an indoor alternative',
     description: 'If outdoor conditions or your local guidance make an outing unsuitable, consider an indoor activity and check conditions again later.',
     why: 'Choosing whether to go outside depends on local conditions and individual needs, not the forecast alone.'
-  };
-  actions[1].alternate = {
+  },
+  home: {
     title: 'Reduce indoor smoke',
     description: 'Avoid indoor smoking, incense and candles. Use kitchen exhaust while cooking, and follow any local guidance on ventilation.',
     why: 'Indoor activities can add particles even when windows are closed. Never block combustion-appliance ventilation.'
-  };
-  actions[2].alternate = {
+  },
+  travel: {
     title: 'Combine your errands',
     description: 'Consider combining necessary trips, if practical, while checking local air conditions before choosing your route or mode.',
     why: 'Combining motor-vehicle trips can reduce distance travelled; exposure depends on your route and conditions.'
-  };
-  return actions;
+  }
+};
+
+/** Builds the three rule-based actions (outside, home, travel), each with a swap-in alternate. */
+export function makePlan(profile, air, now = Date.now()) {
+  if (!validateProfile(profile) || !category(air?.aqi)) throw new Error('Invalid plan inputs');
+  const outdoor = outdoorAction(profile, air.aqi);
+  const best = bestForecast(air.hours || [], now);
+  if (profile.flexible && best && best.aqi < air.aqi - 10) {
+    outdoor.description += ` The lowest forecast in the next 12 hours is around ${formatHour(best.time, air.timezone)} (US AQI ${Math.round(best.aqi)}); consider shifting errands if practical.`;
+    outdoor.why += ' A lower forecast does not guarantee safe air.';
+  }
+  return [outdoor, homeAction(profile, air.aqi), travelAction(profile)]
+    .map((action) => ({ ...action, alternate: { ...ALTERNATES[action.id] } }));
 }
 
 export function formatHour(timestamp, timezone) {

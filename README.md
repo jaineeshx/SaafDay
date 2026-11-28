@@ -10,8 +10,8 @@ SaafDay is a lightweight, privacy-conscious web application that helps families 
 ## Key Features
 
 - **City-Level Air Quality & 12-Hour Forecast (`GET /api/locations`, `GET /api/air`)**: Searches cities via Open-Meteo's geocoding API and retrieves modelled US AQI, PM2.5, and hourly forecasts in local time, warning users when model data is over 3 hours old.
-- **Tailored Household & Smog Action Plan (`public/lib/planner.js`)**: Generates three actionable recommendations (`outside`, `home`, `travel`) plus swap-in alternates tailored to US AQI severity (including severe smog guidance above AQI 200 such as draft sealing, damp-mopping, clean-room purifier placement, and N95/FFP2 masks for unavoidable trips), household context (children, air purifier, schedule flexibility), and the lowest forecast window in the next 12 hours.
-- **Interactive Plan Customization (`public/app.js`)**: Users can add actions to their day, swap to an alternate idea, or skip items, with full keyboard and screen-reader support (`aria-pressed`, `aria-label`, `aria-live` status announcements).
+- **Tailored Household & Smog Action Plan (`lib/planner.js`)**: Generates three actionable recommendations (`outside`, `home`, `travel`) plus swap-in alternates tailored to US AQI severity (including severe smog guidance above AQI 200 such as draft sealing, damp-mopping, clean-room purifier placement, and N95/FFP2 masks for unavoidable trips), household context (children, air purifier, schedule flexibility), and the lowest forecast window in the next 12 hours.
+- **Interactive Plan Customization (`public/js/actionCards.js`)**: Users can add actions to their day, swap to an alternate idea, or skip items, with full keyboard and screen-reader support (`aria-pressed`, `aria-label`, `aria-live` status announcements).
 - **Safe Opt-In GenAI Prioritization (`POST /api/explain`)**: Optionally uses Google Gemini to rank the rule-generated action IDs by household relevance. The model **cannot** invent health claims or alter recommendation text—its output is strictly validated as an exact permutation of trusted action IDs, falling back to the standard deterministic plan on any error.
 - **One-Way Trip Emissions Comparison (`tripImpact`)**: Compares baseline vs. alternative travel modes (`car`, `motorcycle`, `transit`, `walk`) using UK government 2024 greenhouse gas conversion factors (`kg CO2e`), clearly stating assumptions and scope.
 
@@ -19,10 +19,25 @@ SaafDay is a lightweight, privacy-conscious web application that helps families 
 
 ## Architecture & Module Reference
 
-Zero runtime or development dependencies—built with native Node.js (>= 20) ES modules and vanilla HTML/CSS/JS (~45 KB total source).
+Zero runtime or development dependencies—built with native Node.js (>= 20) ES modules and vanilla HTML/CSS/JS (no build step).
 
 | File | Purpose & Key Functions |
 | :--- | :--- |
+| `lib/server.js` | `createApp`: routes `/api/*` through per-IP rate limiters, applies security headers, and delegates everything else to the static handler. |
+| `lib/static.js` | Static file serving from `public/` with path-traversal and malformed-URI guards. |
+| `lib/securityHeaders.js` | Security headers shared by the local server (mirrors `vercel.json`). |
+| `lib/http.js` | `send`, `method` (405), `queryParams`, `isJsonRequest`, `fetchJson` (8s timeout) and `readJson` (8 KB limit, streamed or pre-parsed bodies). |
+| `lib/validation.js` | `parseCityQuery`, `parseCoordinates`, `isValidAqi`: input validation shared by the API handlers. |
+| `lib/rateLimit.js` | `createRateLimiter` sliding-window limiter returning `429` with `Retry-After`. |
+| `lib/services/*.js` | Upstream clients that validate and normalize responses: `geocoding`, `airQuality`, and `gemini` (action ranking; accepts only an exact permutation of trusted IDs). |
+| `api/*.js` | Thin handlers (`locations`, `air`, `explain`): method/validation checks, one service call, error mapping. Used by Vercel and the local server. |
+| `lib/planner.js` | Domain logic: `validateProfile`, `category`, `upcomingHours`, `bestForecast`, `makePlan` (one builder per action), `formatHour`, `tripImpact`. |
+| `public/lib/planner.js` | Browser copy of `lib/planner.js` (Vercel serves only `public/`). Refresh with `npm run sync`; a test fails if the copies differ. |
+| `public/client.js` | Browser entry point: state, event wiring and request cancellation (`AbortController`). |
+| `public/js/*.js` | Browser modules: `api` (fetch wrappers), `actionCards` (accessible cards, no `innerHTML`), `results` (air, forecast, impact rendering), `storage` (`localStorage`), `city`, `dom`. |
+| `public/index.html` & `public/styles.css` | Semantic, responsive, WCAG AA-contrast UI with skip-link, keyboard focus styles, and `prefers-reduced-motion` support. |
+
+--- | :--- |
 | `lib/server.js` | HTTP server (`createApp`), static asset serving with path-traversal and malformed-URI guards, security headers, and per-IP sliding-window rate limiting on `/api/*`. |
 | `lib/http.js` | Shared server helpers: `send` (JSON + `no-store`), `method` (405 enforcement), `fetchJson` (8s `AbortSignal.timeout`), and `readJson` (8 KB body size limit). |
 | `lib/rateLimit.js` | `createRateLimiter` sliding-window rate limiter returning `429` with `Retry-After` when limits are exceeded. |
@@ -61,14 +76,19 @@ The test suite uses Node's built-in test runner (`node --test`) with mocked upst
 
 - **`test/planner.test.js`**: Profile validation without coercion, US AQI category boundaries, 12-hour forecast window filtering, household/severe-smog plan tailoring, UTC timezone fallback, and trip emissions math (including prototype-pollution and out-of-range guards).
 - **`test/api.test.js`**: Security headers, static asset serving, `HEAD` requests, `404`/`400`/`405` handling, location & coordinate validation, Open-Meteo parsing & outage handling, opt-in AI gating, oversized payload rejection, malformed AI JSON rejection, and `429` rate-limit enforcement.
+- **`test/validation.test.js`, `test/services.test.js`, `test/http.test.js`**: Input parsing boundaries, upstream payload validation and outages, Gemini permutation/model-name checks (API key sent in a header, never the URL), and body-size limits.
+- **`test/client.test.js`**: Browser modules (city validation, `localStorage` round-trip, stale-reading logic) and a guard that `public/lib/planner.js` matches `lib/planner.js`.
 - **`test/rateLimit.test.js`**: Sliding-window allowance, per-key isolation, `Retry-After` calculation, and window expiry.
 
 ```sh
-# Run syntax checks across all modules + full test suite
+# Syntax-check every module + full test suite
 npm run check
 
 # Run unit & integration tests only
 npm test
+
+# Copy lib/planner.js to public/lib/planner.js after editing the planner
+npm run sync
 ```
 
 ---
