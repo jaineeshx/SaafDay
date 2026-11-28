@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from '../server.js';
+import { createApp } from '../lib/server.js';
 
 let server, base;
 const originalFetch = globalThis.fetch;

@@ -5,9 +5,9 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js",
+    "dev": "node lib/server.js",
+    "start": "node lib/server.js",
     "test": "node --test",
-    "check": "node --check server.js && node --check lib/http.js && node --check lib/rateLimit.js && node --check api/air.js && node --check api/locations.js && node --check api/explain.js && node --check public/app.js && node --check public/lib/planner.js && node --test"
+    "check": "node --check lib/server.js && node --check lib/http.js && node --check lib/rateLimit.js && node --check api/air.js && node --check api/locations.js && node --check api/explain.js && node --check public/app.js && node --check public/lib/planner.js && node --test"
   }
 }

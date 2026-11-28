@@ -23,7 +23,7 @@ Zero runtime or development dependencies—built with native Node.js (>= 20) ES 
 
 | File | Purpose & Key Functions |
 | :--- | :--- |
-| `server.js` | HTTP server (`createApp`), static asset serving with path-traversal and malformed-URI guards, security headers, and per-IP sliding-window rate limiting on `/api/*`. |
+| `lib/server.js` | HTTP server (`createApp`), static asset serving with path-traversal and malformed-URI guards, security headers, and per-IP sliding-window rate limiting on `/api/*`. |
 | `lib/http.js` | Shared server helpers: `send` (JSON + `no-store`), `method` (405 enforcement), `fetchJson` (8s `AbortSignal.timeout`), and `readJson` (8 KB body size limit). |
 | `lib/rateLimit.js` | `createRateLimiter` sliding-window rate limiter returning `429` with `Retry-After` when limits are exceeded. |
 | `api/locations.js` | Validates city query (`2–80` Unicode letters/spaces/punctuation) and queries Open-Meteo geocoding. |
