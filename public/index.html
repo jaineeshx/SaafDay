@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6ef">
+  <meta name="description" content="Make a practical, personal plan for days with polluted air.">
+  <title>SaafDay — a little clearer, every day</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="SaafDay home"><span class="brand-icon" aria-hidden="true">✳</span> saaf<span>day</span><span class="brand-dot">.</span></a>
+    <div class="top-note"><span class="live-dot"></span> A LITTLE CLEARER, EVERY DAY</div>
+    <a class="top-link" href="#about">How it works <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="small-sun">✳</span> A BREATH OF FRESH THINKING</p>
+        <h1>Better air starts<br>with <em>small choices.</em></h1>
+        <p class="hero-intro">The air outside can feel out of your hands. Your day doesn’t have to. Let’s make a thoughtful plan for the air where you are.</p>
+        <a class="button button-dark" href="#setup">Make my plan <span aria-hidden="true">↗</span></a>
+        <p class="hero-foot"><span aria-hidden="true">✦</span> Personalized to your place, pace &amp; people.</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
+        <div class="art-sun">✳</div>
+        <div class="art-cloud cloud-one"></div><div class="art-cloud cloud-two"></div>
+        <div class="art-card"><span class="art-card-icon">↗</span><div><strong>A little better, together.</strong><small>One mindful choice at a time.</small></div></div>
+        <div class="art-caption">A MORE MINDFUL KIND OF FORECAST <span>01 / 03</span></div>
+      </div>
+    </section>
+
+    <div class="marquee" aria-hidden="true"><div class="wrap">A PLAN FOR REAL LIFE <span>✳</span> CLEANER ROUTINES <span>✳</span> ROOM TO BREATHE <span>✳</span> SMALL STEPS, SHARED IMPACT</div></div>
+
+    <section class="section wrap" id="setup">
+      <div class="section-heading">
+        <div><p class="eyebrow">01 / YOUR EVERYDAY</p><h2>First, the little details<span class="accent">.</span></h2></div>
+        <p>A useful plan starts with you. No account, exact address, or medical information needed.</p>
+      </div>
+      <div class="setup-grid">
+        <form id="profile-form" class="panel setup-panel">
+          <div class="panel-head"><div><p class="eyebrow">LET’S GET PERSONAL</p><h3>Tell us about your day</h3></div><span class="number-badge">01</span></div>
+          <div class="field">
+            <label for="city">Where are you planning for?</label>
+            <p class="hint">Search for a city, then select it from the results.</p>
+            <div class="search-row"><input id="city" name="city" type="search" maxlength="80" autocomplete="off" placeholder="e.g. New Delhi"><button class="button button-outline" id="search-city" type="button">Search</button></div>
+            <p id="city-status" class="field-status" role="status" aria-live="polite"></p>
+            <div id="city-results" class="city-results" aria-label="City search results"></div>
+            <p id="selected-city" class="selected-city"></p>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="mode">Usual travel</label><select id="mode" name="mode"><option value="car">Car</option><option value="motorcycle">Motorcycle</option><option value="transit">Public transport</option><option value="walk">Walking / cycling</option></select></div>
+            <div class="field"><label for="distance">Trip distance <span class="optional">(one way, km)</span></label><input id="distance" name="distance" type="number" min="0" max="200" step="0.1" value="5" required></div>
+            <div class="field"><label for="time">Usual outdoor time</label><select id="time" name="time"><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select></div>
+          </div>
+          <fieldset class="checks"><legend>A little more context</legend>
+            <label><input type="checkbox" id="children"> Children in the household</label>
+            <label><input type="checkbox" id="purifier"> We have an air purifier</label>
+            <label><input type="checkbox" id="flexible" checked> I can shift outdoor activities</label>
+          </fieldset>
+          <div class="form-actions"><button class="button button-dark" type="submit" id="build-plan">See my air plan <span aria-hidden="true">↗</span></button><button class="text-button" type="button" id="reset-profile">Reset details</button></div>
+          <p class="privacy-note">✦ &nbsp; Your details stay in this browser. Your selected city is sent to our air-data provider. If you request Gemini prioritization, your routine choices and AQI are sent to Gemini.</p>
+        </form>
+        <aside class="setup-aside">
+          <div class="aside-top"><span class="aside-symbol">✳</span><span>THE SAAFDAY APPROACH</span></div>
+          <h3>Less guessing.<br><em>More living.</em></h3>
+          <p>Air quality is complicated. Your next step shouldn’t be. We turn the forecast and your routine into small, practical choices.</p>
+          <div class="steps"><div><span>01</span><p><strong>Know your air</strong><small>Understand the forecast near you.</small></p></div><div><span>02</span><p><strong>Find your next step</strong><small>Get ideas that fit your day.</small></p></div><div><span>03</span><p><strong>See the difference</strong><small>Understand the trade-offs.</small></p></div></div>
+          <div class="aside-bottom">A LITTLE MORE CLARITY <span>↗</span></div>
+        </aside>
+      </div>
+      <p id="plan-status" class="notice" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="results-section" id="results" hidden aria-labelledby="results-title">
+      <div class="wrap">
+        <div class="section-heading"><div><p class="eyebrow">02 / YOUR AIR, YOUR DAY</p><h2 id="results-title" tabindex="-1">Your clearer-day plan<span class="accent">.</span></h2></div><p>A starting point, not a prescription. Choose what’s realistic for you.</p></div>
+        <p id="data-age" class="notice" role="status"></p>
+        <div class="dashboard">
+          <div class="air-card panel"><div class="card-top"><span class="eyebrow">THE AIR AROUND YOU</span><span class="mini-icon">✳</span></div><h3 id="air-city"></h3><div class="aqi-line"><strong id="aqi"></strong><div><span id="aqi-label" class="air-label"></span><small>US AIR QUALITY INDEX</small></div></div><p id="aqi-advice"></p><div class="air-meta"><div><span>PM2.5</span><strong id="pm25"></strong></div><div><span>MODEL TIME</span><strong id="air-time"></strong></div></div><p class="source-note">Modelled forecast, not a local sensor reading. Conditions can vary street to street. <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener noreferrer">About this data ↗</a></p></div>
+          <div class="forecast-card panel"><div class="card-top"><span class="eyebrow">A LOOK AHEAD</span><span class="mini-icon">↗</span></div><h3>The next 12 hours</h3><p>Forecast US AQI by local time. Lower is generally better, but no forecast guarantees safe air.</p><div id="forecast" class="forecast"></div><p id="forecast-note" class="source-note"></p></div>
+        </div>
+        <div class="plan-head"><div><p class="eyebrow">A PLAN MADE FOR YOU</p><h3>Small steps, real intention</h3></div><button id="ai-rank" class="button button-outline" type="button">Prioritize with Gemini ✳</button></div>
+        <p id="ai-status" class="field-status" role="status" aria-live="polite"></p>
+        <p id="choice-status" class="field-status" role="status" aria-live="polite">Choose, swap, or skip ideas. These choices last for this plan.</p>
+        <div id="actions" class="actions"></div>
+        <div class="impact panel"><div><p class="eyebrow">03 / A DIFFERENT WAY THERE</p><h3>Compare a trip<span class="accent">.</span></h3><p>Explore an illustrative emissions comparison for your one-way trip. This is not a measure of your personal pollution exposure.</p><div class="compare-controls"><label for="alternative">Instead of your usual trip, try</label><select id="alternative"><option value="transit">A local bus</option><option value="walk">Walking / cycling</option><option value="car">A car</option><option value="motorcycle">A motorcycle</option></select></div></div><div class="impact-output" aria-live="polite"><span>ILLUSTRATIVE TRIP EMISSIONS</span><strong id="impact-value"></strong><p id="impact-description"></p><a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2024" target="_blank" rel="noopener noreferrer">About conversion factors ↗</a></div></div>
+        <p class="safety-note"><strong>A note on health:</strong> This tool does not provide medical advice or measure personal exposure. Follow official local air-quality and health guidance, especially during severe pollution. If you have symptoms or health concerns, contact a healthcare professional.</p>
+      </div>
+    </section>
+
+    <section class="about wrap" id="about"><div><p class="eyebrow">A THOUGHTFUL LITTLE TOOL</p><h2>A clearer day is<br><em>a collective effort.</em></h2></div><p>SaafDay brings together a regional air-quality forecast and your everyday choices. It won’t solve pollution on its own, but it can help make the next decision a little easier.</p></section>
+  </main>
+  <footer><div class="wrap footer-inner"><a class="brand" href="/">✳ saaf<span>day</span><span class="brand-dot">.</span></a><p>MADE FOR THE AIR WE SHARE.</p><a href="#main">Back to top ↑</a></div></footer>
+</body>
+</html>
