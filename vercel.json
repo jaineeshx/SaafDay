@@ -1,6 +1,5 @@
 {
   "outputDirectory": "public",
-  "nodeVersion": "22.x",
   "headers": [
     {
       "source": "/(.*)",

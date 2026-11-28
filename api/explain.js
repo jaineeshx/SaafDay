@@ -1,5 +1,5 @@
 import { fetchJson, method, readJson, send } from '../lib/http.js';
-import { makePlan, validateProfile } from '../public/lib/planner.js';
+import { makePlan, validateProfile } from '../lib/planner.js';
 
 export default async function handler(req, res) {
   if (!method(req, res, 'POST')) return;

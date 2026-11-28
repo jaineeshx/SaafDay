@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bestForecast, category, formatHour, makePlan, tripImpact, validateProfile } from '../public/lib/planner.js';
+import { bestForecast, category, formatHour, makePlan, tripImpact, validateProfile } from '../lib/planner.js';
 
 const profile = { mode: 'car', distance: 5, time: 'morning', children: true, purifier: false, flexible: true };
 const now = Date.UTC(2026, 0, 1, 0);
